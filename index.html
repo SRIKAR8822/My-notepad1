@@ -1,0 +1,2119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Portal — Notepad</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand-purple: #a21d97;
+      --brand-orange: #f77f1d;
+      --brand-green: #8ac33a;
+
+      --portal-bg: rgba(14, 12, 18, 0.52);
+      --portal-border: rgba(255, 255, 255, 0.12);
+      --portal-text: #f5f5f7;
+      --portal-muted: rgba(235, 235, 245, 0.62);
+
+      /* Notepad Dark theme (default) */
+      --np-bg: #0b0b0f;
+      --np-surface: #111117;
+      --np-surface-2: #171720;
+      --np-border: rgba(255, 255, 255, 0.085);
+      --np-border-strong: rgba(255, 255, 255, 0.16);
+      --np-text: #ececf2;
+      --np-muted: #8b8b9d;
+      --np-gutter-text: #565668;
+      --np-rule-color: rgba(255, 255, 255, 0.065);
+      --np-active-bg: rgba(247, 127, 29, 0.16);
+      --np-active-border: rgba(247, 127, 29, 0.48);
+      --np-active-text: #ffae66;
+
+      --editor-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --editor-font-size: 16px;
+      --editor-line-height: 1.7;
+      --editor-lh-px: 27px;
+      --editor-pad-top: 28px;
+      --editor-pad-x: 32px;
+    }
+
+    body.np-theme-paper {
+      --np-bg: #faf8f4;
+      --np-surface: #f2efe9;
+      --np-surface-2: #e9e4db;
+      --np-border: rgba(30, 26, 20, 0.11);
+      --np-border-strong: rgba(30, 26, 20, 0.22);
+      --np-text: #1e1c1a;
+      --np-muted: #6c665d;
+      --np-gutter-text: #9a9286;
+      --np-rule-color: rgba(56, 86, 130, 0.13);
+      --np-active-bg: rgba(162, 29, 151, 0.11);
+      --np-active-border: rgba(162, 29, 151, 0.38);
+      --np-active-text: #8c1682;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #030304;
+      color: var(--portal-text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ============================================================
+       STAGE 1: EXACT BACKGROUND + ALIGNED LOGO OVERLAY + MASK
+    ============================================================ */
+    #bgStage {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background-color: #030304;
+      overflow: hidden;
+      transition: filter 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.55s ease;
+      will-change: transform, filter, opacity;
+    }
+
+    #bgStage.is-transitioning {
+      filter: blur(8px) brightness(0.32);
+      transform: scale(1.045);
+    }
+
+    #bgStage.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #bgImage {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center center;
+      user-select: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
+
+    /* Soft ambient patch that smoothly hides the baked-in logo when the SVG glides away */
+    #logoMask {
+      position: fixed;
+      z-index: 2;
+      pointer-events: none;
+      opacity: 0;
+      border-radius: 50%;
+      background:
+        radial-gradient(ellipse 68% 68% at 50% 50%,
+          rgba(7, 7, 8, 1) 0%,
+          rgba(8, 7, 8, 0.99) 52%,
+          rgba(10, 8, 8, 0.94) 68%,
+          rgba(10, 8, 8, 0.45) 84%,
+          rgba(10, 8, 8, 0) 100%),
+        radial-gradient(circle at 50% 18%, rgba(247, 127, 29, 0.12), transparent 60%),
+        radial-gradient(circle at 18% 58%, rgba(162, 29, 151, 0.12), transparent 60%),
+        radial-gradient(circle at 82% 72%, rgba(138, 195, 58, 0.12), transparent 60%);
+      transition: opacity 0.16s ease;
+      will-change: opacity;
+    }
+
+    #logoMask.is-active {
+      opacity: 1;
+    }
+
+    /* Radiant aura following the logo during glide / rotate / zoom */
+    #logoAura {
+      position: fixed;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      border-radius: 50%;
+      transform: translate3d(0, 0, 0) scale(0.8);
+      background: conic-gradient(
+        from 0deg,
+        rgba(247, 127, 29, 0.52),
+        rgba(138, 195, 58, 0.50),
+        rgba(162, 29, 151, 0.55),
+        rgba(247, 127, 29, 0.52)
+      );
+      filter: blur(42px);
+      will-change: transform, opacity;
+    }
+
+    /* Crisp interlocking SVG logo overlay locked to the image's logo coords */
+    #logoOverlay {
+      position: fixed;
+      z-index: 5;
+      pointer-events: none;
+      transform-origin: center center;
+      transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+      will-change: transform, opacity, filter;
+    }
+
+    #logoOverlay svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    #logoOverlay.is-glowing {
+      filter:
+        drop-shadow(0 0 18px rgba(247, 127, 29, 0.42))
+        drop-shadow(0 0 28px rgba(162, 29, 151, 0.35))
+        drop-shadow(0 0 24px rgba(138, 195, 58, 0.32));
+    }
+
+    /* Smooth radial veil during peak logo zoom into the notepad */
+    #portalFlash {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(
+        circle at center,
+        rgba(11, 11, 15, 0.92) 0%,
+        rgba(11, 11, 15, 0.98) 55%,
+        #050508 100%
+      );
+      will-change: opacity;
+    }
+
+    /* ============================================================
+       STAGE 2: GLASSMORPHIC USER PORTAL (LEFT-CENTER BLACK SPACE)
+    ============================================================ */
+    #portalLayer {
+      position: fixed;
+      inset: 0;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 24px clamp(24px, 17vw, 290px);
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
+    }
+
+    #portalLayer.is-leaving {
+      opacity: 0;
+      transform: translate3d(-32px, 0, 0) scale(0.955);
+      pointer-events: none;
+    }
+
+    #portalLayer.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .portal-card {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      padding: 36px 34px 30px;
+      border-radius: 24px;
+      background: linear-gradient(
+        145deg,
+        rgba(24, 20, 30, 0.58) 0%,
+        rgba(10, 9, 14, 0.62) 100%
+      );
+      backdrop-filter: blur(26px) saturate(145%);
+      -webkit-backdrop-filter: blur(26px) saturate(145%);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow:
+        0 28px 64px -20px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(255, 255, 255, 0.03) inset,
+        -18px -14px 48px -32px rgba(162, 29, 151, 0.45),
+        22px -10px 44px -32px rgba(247, 127, 29, 0.32),
+        14px 22px 48px -34px rgba(138, 195, 58, 0.30);
+      overflow: hidden;
+    }
+
+    /* Subtle tri-color top hairline glow inside the glass card */
+    .portal-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(162, 29, 151, 0.85) 22%,
+        rgba(247, 127, 29, 0.85) 50%,
+        rgba(138, 195, 58, 0.85) 78%,
+        transparent 100%
+      );
+      opacity: 0.9;
+    }
+
+    .portal-card.is-shaking {
+      animation: portalShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes portalShake {
+      10%, 90% { transform: translate3d(-2px, 0, 0); }
+      20%, 80% { transform: translate3d(4px, 0, 0); }
+      30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+      40%, 60% { transform: translate3d(6px, 0, 0); }
+    }
+
+    .portal-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(245, 245, 247, 0.84);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      margin-bottom: 18px;
+    }
+
+    .tri-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .tri-dots i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      display: block;
+    }
+
+    .tri-dots i:nth-child(1) { background: var(--brand-purple); }
+    .tri-dots i:nth-child(2) { background: var(--brand-orange); }
+    .tri-dots i:nth-child(3) { background: var(--brand-green); }
+
+    .portal-title {
+      font-size: 27px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+
+    .portal-subtitle {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--portal-muted);
+      margin-bottom: 26px;
+    }
+
+    .field-group {
+      margin-bottom: 17px;
+    }
+
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: rgba(235, 235, 245, 0.82);
+      margin-bottom: 7px;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-icon {
+      position: absolute;
+      left: 14px;
+      width: 17px;
+      height: 17px;
+      color: rgba(235, 235, 245, 0.42);
+      pointer-events: none;
+      transition: color 0.2s ease;
+    }
+
+    .portal-input {
+      width: 100%;
+      height: 46px;
+      padding: 0 44px 0 42px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(5, 5, 8, 0.56);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14.5px;
+      outline: none;
+      transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .portal-input::placeholder {
+      color: rgba(235, 235, 245, 0.3);
+    }
+
+    .portal-input:hover {
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .portal-input:focus {
+      background: rgba(8, 7, 12, 0.78);
+      border-color: rgba(247, 127, 29, 0.72);
+      box-shadow: 0 0 0 3px rgba(247, 127, 29, 0.16);
+    }
+
+    .input-wrap:focus-within .input-icon {
+      color: #ffae66;
+    }
+
+    .toggle-pw {
+      position: absolute;
+      right: 8px;
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: rgba(235, 235, 245, 0.46);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: color 0.18s ease, background 0.18s ease;
+    }
+
+    .toggle-pw:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .portal-error {
+      min-height: 18px;
+      font-size: 12.5px;
+      color: #ff7b7b;
+      margin: -4px 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      opacity: 0;
+      transform: translateY(-3px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .portal-error.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .portal-submit {
+      position: relative;
+      width: 100%;
+      height: 48px;
+      margin-top: 2px;
+      border: none;
+      border-radius: 13px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: #ffffff;
+      background: linear-gradient(120deg, #a21d97 0%, #f77f1d 55%, #8ac33a 100%);
+      background-size: 160% 100%;
+      background-position: 10% 50%;
+      box-shadow:
+        0 12px 28px -10px rgba(247, 127, 29, 0.55),
+        0 1px 0 rgba(255, 255, 255, 0.25) inset;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      transition: transform 0.18s ease, background-position 0.45s ease, box-shadow 0.25s ease;
+    }
+
+    .portal-submit:hover {
+      background-position: 85% 50%;
+      transform: translateY(-1px);
+      box-shadow:
+        0 16px 34px -10px rgba(162, 29, 151, 0.62),
+        0 1px 0 rgba(255, 255, 255, 0.3) inset;
+    }
+
+    .portal-submit:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .portal-submit:disabled {
+      opacity: 0.72;
+      cursor: default;
+      transform: none;
+    }
+
+    .portal-submit svg {
+      width: 17px;
+      height: 17px;
+      transition: transform 0.22s ease;
+    }
+
+    .portal-submit:hover svg {
+      transform: translateX(3px);
+    }
+
+    .portal-footer {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: rgba(235, 235, 245, 0.48);
+    }
+
+    .portal-footer .dot-ok {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--brand-green);
+      box-shadow: 0 0 8px rgba(138, 195, 58, 0.75);
+      display: inline-block;
+      margin-right: 6px;
+    }
+
+    /* ============================================================
+       STAGE 3: UPGRADED NOTEPAD HOMEPAGE
+    ============================================================ */
+    #notepadLayer {
+      position: fixed;
+      inset: 0;
+      z-index: 7;
+      display: flex;
+      flex-direction: column;
+      background: var(--np-bg);
+      color: var(--np-text);
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(0.88);
+      pointer-events: none;
+      transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.72s cubic-bezier(0.16, 1, 0.3, 1),
+                  background-color 0.25s ease,
+                  color 0.25s ease;
+      will-change: opacity, transform;
+    }
+
+    #notepadLayer.is-visible {
+      opacity: 1;
+      visibility: visible;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+
+    /* Slim tri-color accent bar across very top edge */
+    .np-accent-bar {
+      height: 3px;
+      flex-shrink: 0;
+      background: linear-gradient(90deg, var(--brand-purple) 0%, var(--brand-orange) 50%, var(--brand-green) 100%);
+    }
+
+    /* Header bar */
+    .np-header {
+      flex-shrink: 0;
+      height: 56px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: var(--np-surface);
+      border-bottom: 1px solid var(--np-border);
+    }
+
+    .np-brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .np-brand-logo {
+      width: 26px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .np-brand-title {
+      font-size: 14.5px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .np-roll-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--np-active-text);
+      background: var(--np-active-bg);
+      border: 1px solid var(--np-active-border);
+      white-space: nowrap;
+    }
+
+    .np-save-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--np-muted);
+      white-space: nowrap;
+    }
+
+    .np-save-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--brand-green);
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+
+    .np-save-badge.is-saving .np-save-dot {
+      background: var(--brand-orange);
+      transform: scale(1.2);
+    }
+
+    .np-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .np-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--np-border);
+      background: transparent;
+      color: var(--np-text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .np-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .np-btn:hover {
+      background: var(--np-surface-2);
+      border-color: var(--np-border-strong);
+    }
+
+    .np-btn.is-active {
+      background: var(--np-active-bg);
+      border-color: var(--np-active-border);
+      color: var(--np-active-text);
+    }
+
+    .np-btn.is-danger-confirm {
+      background: rgba(235, 76, 76, 0.15);
+      border-color: rgba(235, 76, 76, 0.5);
+      color: #ff6b6b;
+    }
+
+    body.np-theme-paper .np-btn.is-danger-confirm {
+      color: #c62828;
+    }
+
+    .np-btn-logout {
+      border-color: var(--np-border-strong);
+    }
+
+    /* Toolbar for Font & Line toggles */
+    .np-toolbar {
+      flex-shrink: 0;
+      padding: 8px 18px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      background: var(--np-bg);
+      border-bottom: 1px solid var(--np-border);
+    }
+
+    .tb-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tb-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--np-muted);
+      margin-right: 4px;
+      user-select: none;
+    }
+
+    .tb-seg {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 9px;
+      background: var(--np-surface);
+      border: 1px solid var(--np-border);
+    }
+
+    .tb-seg button {
+      height: 26px;
+      padding: 0 9px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--np-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .tb-seg button:hover {
+      color: var(--np-text);
+    }
+
+    .tb-seg button.is-active {
+      background: var(--np-surface-2);
+      color: var(--np-text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+
+    body.np-theme-paper .tb-seg button.is-active {
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .tb-size-val {
+      min-width: 38px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--np-text);
+    }
+
+    .tb-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--np-border);
+      background: var(--np-surface);
+      color: var(--np-text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .tb-icon-btn:hover {
+      background: var(--np-surface-2);
+      border-color: var(--np-border-strong);
+    }
+
+    .tb-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--np-border);
+    }
+
+    .tb-spacer {
+      flex: 1 1 auto;
+    }
+
+    /* Main Workspace Canvas */
+    .np-workspace {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0;
+    }
+
+    .np-title-wrap {
+      flex-shrink: 0;
+      padding: 20px var(--editor-pad-x) 10px;
+      border-bottom: 1px solid var(--np-border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #noteTitle {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--np-text);
+      font-family: inherit;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    #noteTitle::placeholder {
+      color: var(--np-gutter-text);
+    }
+
+    .np-editor-shell {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Line numbers gutter */
+    #lineNumbers {
+      display: none;
+      flex-shrink: 0;
+      width: 54px;
+      padding: var(--editor-pad-top) 10px 48px 8px;
+      overflow: hidden;
+      text-align: right;
+      user-select: none;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: calc(var(--editor-font-size) * 0.82);
+      line-height: var(--editor-lh-px);
+      color: var(--np-gutter-text);
+      background: var(--np-surface);
+      border-right: 1px solid var(--np-border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    #lineNumbers.is-visible {
+      display: block;
+    }
+
+    .ln-row {
+      display: block;
+      height: var(--editor-lh-px);
+    }
+
+    .np-textarea-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+    }
+
+    /* Textarea with optional synchronized ruled lines */
+    #noteEditor {
+      width: 100%;
+      height: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      background-color: transparent;
+      color: var(--np-text);
+      font-family: var(--editor-font);
+      font-size: var(--editor-font-size);
+      line-height: var(--editor-lh-px);
+      padding: var(--editor-pad-top) var(--editor-pad-x) 64px;
+      tab-size: 2;
+      caret-color: var(--brand-orange);
+      overflow-y: auto;
+    }
+
+    #noteEditor.has-ruled-lines {
+      background-image:
+        linear-gradient(
+          to bottom,
+          var(--np-bg) 0,
+          var(--np-bg) var(--editor-pad-top),
+          transparent var(--editor-pad-top)
+        ),
+        repeating-linear-gradient(
+          to bottom,
+          transparent 0,
+          transparent calc(var(--editor-lh-px) - 1px),
+          var(--np-rule-color) calc(var(--editor-lh-px) - 1px),
+          var(--np-rule-color) var(--editor-lh-px)
+        );
+      background-attachment: local, local;
+      background-position: 0 0, 0 var(--editor-pad-top);
+      background-repeat: no-repeat, repeat;
+      background-size: 100% 100%, 100% var(--editor-lh-px);
+    }
+
+    #noteEditor::placeholder {
+      color: var(--np-gutter-text);
+    }
+
+    #noteEditor::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+
+    #noteEditor::-webkit-scrollbar-thumb {
+      background: rgba(130, 130, 150, 0.28);
+      border-radius: 999px;
+      border: 3px solid transparent;
+      background-clip: padding-box;
+    }
+
+    #noteEditor::-webkit-scrollbar-thumb:hover {
+      background: rgba(130, 130, 150, 0.45);
+      border: 3px solid transparent;
+      background-clip: padding-box;
+    }
+
+    /* Hidden mirror element for accurate wrapped line height calculation */
+    #wrapMirror {
+      position: fixed;
+      top: -99999px;
+      left: -99999px;
+      visibility: hidden;
+      pointer-events: none;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      font-family: var(--editor-font);
+      font-size: var(--editor-font-size);
+      line-height: var(--editor-lh-px);
+      padding: 0;
+      margin: 0;
+      border: 0;
+    }
+
+    /* Status bar */
+    .np-statusbar {
+      flex-shrink: 0;
+      height: 36px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--np-surface);
+      border-top: 1px solid var(--np-border);
+      font-size: 12px;
+      color: var(--np-muted);
+      font-variant-numeric: tabular-nums;
+      overflow-x: auto;
+    }
+
+    .sb-metrics {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      white-space: nowrap;
+    }
+
+    .sb-metric strong {
+      color: var(--np-text);
+      font-weight: 600;
+    }
+
+    .sb-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      white-space: nowrap;
+    }
+
+    .sb-kbd {
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      background: var(--np-surface-2);
+      border: 1px solid var(--np-border);
+      color: var(--np-text);
+    }
+
+    /* ============================================================
+       RESPONSIVE ADJUSTMENTS
+    ============================================================ */
+    @media (max-width: 900px) {
+      #portalLayer {
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .portal-card {
+        max-width: 390px;
+        background: linear-gradient(
+          145deg,
+          rgba(16, 14, 22, 0.72) 0%,
+          rgba(8, 7, 12, 0.78) 100%
+        );
+      }
+
+      .np-save-badge {
+        display: none;
+      }
+    }
+
+    @media (max-width: 640px) {
+      :root {
+        --editor-pad-x: 18px;
+        --editor-pad-top: 20px;
+      }
+
+      .portal-card {
+        padding: 28px 22px 24px;
+      }
+
+      .np-btn .btn-label {
+        display: none;
+      }
+
+      .np-btn {
+        padding: 0 9px;
+      }
+
+      .sb-hint {
+        display: none;
+      }
+
+      .tb-divider {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #bgStage, #portalLayer, #notepadLayer, #logoOverlay {
+        transition-duration: 0.2s !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Background Stage: exact image_f38c82.jpg -->
+  <div id="bgStage" aria-hidden="true">
+    <img id="bgImage" src="image_f38c82.jpg" alt="" />
+  </div>
+
+  <!-- Soft mask that seamlessly hides the baked-in static logo during transition -->
+  <div id="logoMask" aria-hidden="true"></div>
+
+  <!-- Ambient glowing aura during glide / rotate / zoom -->
+  <div id="logoAura" aria-hidden="true"></div>
+
+  <!-- Exact Pixel-Aligned Interlocking SVG Logo Overlay -->
+  <div id="logoOverlay" aria-hidden="true">
+    <svg id="logoSvg" viewBox="1059.5 254.5 276 276" xmlns="http://www.w3.org/2000/svg">
+      <!-- Top Orange Ribbon -->
+      <polygon fill="#F77F1D" points="1138,289 1197,255 1312,322 1260,352 1195,314 1194,391 1138,423" />
+      <!-- Bottom-Left Purple Ribbon -->
+      <polygon fill="#A21D97" points="1071,329 1128,362 1128,439 1196,399 1250,430 1127,501 1071,468" />
+      <!-- Bottom-Right Lime Green Ribbon -->
+      <polygon fill="#8AC33A" points="1203,331 1324,400 1324,460 1203,530 1203,470 1269,431 1203,393" />
+    </svg>
+  </div>
+
+  <!-- Radial Aperture Flash bridging zoom into Notepad -->
+  <div id="portalFlash" aria-hidden="true"></div>
+
+  <!-- Glassmorphic User Portal (positioned on left-center black space) -->
+  <main id="portalLayer">
+    <section class="portal-card" id="portalCard" aria-labelledby="portalHeading">
+      <div class="portal-badge">
+        <span class="tri-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>User Portal</span>
+      </div>
+
+      <h1 class="portal-title" id="portalHeading">Sign in to Notepad</h1>
+      <p class="portal-subtitle">Enter your roll number and password to unlock your personal note space.</p>
+
+      <form id="portalForm" novalidate autocomplete="on">
+        <div class="field-group">
+          <label class="field-label" for="rollInput">
+            <span>Roll Number</span>
+          </label>
+          <div class="input-wrap">
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <input
+              id="rollInput"
+              class="portal-input"
+              type="text"
+              placeholder="e.g. 22CS041"
+              autocomplete="username"
+              spellcheck="false"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="passwordInput">
+            <span>Password</span>
+          </label>
+          <div class="input-wrap">
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            <input
+              id="passwordInput"
+              class="portal-input"
+              type="password"
+              placeholder="Enter password"
+              autocomplete="current-password"
+              required
+            />
+            <button type="button" class="toggle-pw" id="togglePwBtn" aria-label="Show password" title="Show or hide password">
+              <svg id="eyeIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="portal-error" id="portalError" role="alert" aria-live="polite"></div>
+
+        <button type="submit" class="portal-submit" id="submitBtn">
+          <span>Enter Workspace</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+        </button>
+      </form>
+
+      <div class="portal-footer">
+        <span><span class="dot-ok"></span>Per-roll auto-save ready</span>
+        <span>Local &amp; private</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Notepad Homepage -->
+  <section id="notepadLayer" aria-label="Notepad Workspace">
+    <div class="np-accent-bar" aria-hidden="true"></div>
+
+    <header class="np-header">
+      <div class="np-brand">
+        <svg class="np-brand-logo" viewBox="1059.5 254.5 276 276" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <polygon fill="#F77F1D" points="1138,289 1197,255 1312,322 1260,352 1195,314 1194,391 1138,423" />
+          <polygon fill="#A21D97" points="1071,329 1128,362 1128,439 1196,399 1250,430 1127,501 1071,468" />
+          <polygon fill="#8AC33A" points="1203,331 1324,400 1324,460 1203,530 1203,470 1269,431 1203,393" />
+        </svg>
+        <span class="np-brand-title">Notepad</span>
+        <span class="np-roll-pill" id="activeRollBadge" title="Signed-in roll number">—</span>
+        <span class="np-save-badge" id="saveBadge" aria-live="polite">
+          <span class="np-save-dot"></span>
+          <span id="saveText">Ready</span>
+        </span>
+      </div>
+
+      <div class="np-header-actions">
+        <button type="button" class="np-btn" id="copyBtn" title="Copy note text">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+          <span class="btn-label" id="copyLabel">Copy</span>
+        </button>
+
+        <button type="button" class="np-btn" id="downloadBtn" title="Download note as .txt">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span class="btn-label">Download</span>
+        </button>
+
+        <button type="button" class="np-btn" id="clearBtn" title="Clear this note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            <path d="M10 11v6M14 11v6" />
+          </svg>
+          <span class="btn-label" id="clearLabel">Clear</span>
+        </button>
+
+        <button type="button" class="np-btn np-btn-logout" id="logoutBtn" title="Sign out and return to portal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+          <span class="btn-label">Sign Out</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Font & Line Toolbar -->
+    <div class="np-toolbar" role="toolbar" aria-label="Editor formatting and line toggles">
+      <div class="tb-group">
+        <span class="tb-label">Font</span>
+        <div class="tb-seg" id="fontSeg">
+          <button type="button" data-font="sans" class="is-active">Sans</button>
+          <button type="button" data-font="mono">Mono</button>
+          <button type="button" data-font="serif">Serif</button>
+        </div>
+      </div>
+
+      <div class="tb-group">
+        <button type="button" class="tb-icon-btn" id="fontDecBtn" title="Decrease font size" aria-label="Decrease font size">A&minus;</button>
+        <span class="tb-size-val" id="fontSizeVal">16px</span>
+        <button type="button" class="tb-icon-btn" id="fontIncBtn" title="Increase font size" aria-label="Increase font size">A+</button>
+      </div>
+
+      <span class="tb-divider" aria-hidden="true"></span>
+
+      <div class="tb-group">
+        <span class="tb-label">Lines</span>
+        <button type="button" class="np-btn" id="ruledToggle" aria-pressed="false" title="Toggle ruled notebook lines">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+          <span>Ruled</span>
+        </button>
+
+        <button type="button" class="np-btn" id="lineNumToggle" aria-pressed="false" title="Toggle line numbers gutter">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="10" y1="6" x2="20" y2="6" />
+            <line x1="10" y1="12" x2="20" y2="12" />
+            <line x1="10" y1="18" x2="20" y2="18" />
+            <path d="M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />
+          </svg>
+          <span>Numbers</span>
+        </button>
+
+        <button type="button" class="np-btn is-active" id="wrapToggle" aria-pressed="true" title="Toggle line wrapping">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <path d="M3 12h15a3 3 0 1 1 0 6h-4" />
+            <polyline points="16 16 14 18 16 20" />
+            <line x1="3" y1="18" x2="9" y2="18" />
+          </svg>
+          <span>Wrap</span>
+        </button>
+      </div>
+
+      <div class="tb-group">
+        <span class="tb-label">Spacing</span>
+        <div class="tb-seg" id="spacingSeg">
+          <button type="button" data-lh="1.45">Compact</button>
+          <button type="button" data-lh="1.7" class="is-active">Normal</button>
+          <button type="button" data-lh="2.1">Relaxed</button>
+        </div>
+      </div>
+
+      <div class="tb-spacer"></div>
+
+      <button type="button" class="np-btn" id="themeToggle" title="Switch Dark / Paper theme">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5" />
+          <line x1="12" y1="1" x2="12" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="23" />
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+          <line x1="1" y1="12" x2="3" y2="12" />
+          <line x1="21" y1="12" x2="23" y2="12" />
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+        </svg>
+        <span id="themeLabel">Paper</span>
+      </button>
+    </div>
+
+    <!-- Main Editor Area -->
+    <main class="np-workspace">
+      <div class="np-title-wrap">
+        <input
+          id="noteTitle"
+          type="text"
+          placeholder="Untitled note"
+          aria-label="Note title"
+          spellcheck="true"
+        />
+      </div>
+
+      <div class="np-editor-shell">
+        <div id="lineNumbers" aria-hidden="true"></div>
+        <div class="np-textarea-wrap">
+          <textarea
+            id="noteEditor"
+            placeholder="Start writing your notes here... Everything auto-saves automatically to your roll number."
+            aria-label="Notepad text area"
+            spellcheck="true"
+          ></textarea>
+        </div>
+      </div>
+    </main>
+
+    <!-- Live Counters Status Bar -->
+    <footer class="np-statusbar">
+      <div class="sb-metrics">
+        <span class="sb-metric"><strong id="wordCount">0</strong> words</span>
+        <span class="sb-metric" id="charMetric" title="0 characters without spaces"><strong id="charCount">0</strong> chars</span>
+        <span class="sb-metric"><strong id="lineCount">1</strong> lines</span>
+      </div>
+      <div class="sb-right">
+        <span id="cursorPos">Ln 1, Col 1</span>
+        <span class="sb-hint"><span class="sb-kbd">Ctrl+S</span> save</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- Hidden mirror for accurate wrapped line numbering -->
+  <div id="wrapMirror" aria-hidden="true"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ----------------------------------------------------------
+         1. EXACT IMAGE & LOGO GEOMETRY (1429 x 803)
+            Measured directly from image_f38c82.jpg
+      ---------------------------------------------------------- */
+      const IMG_W = 1429;
+      const IMG_H = 803;
+      const LOGO_BOX = { x: 1059.5, y: 254.5, size: 276 };
+      const LOGO_CENTER = {
+        x: LOGO_BOX.x + LOGO_BOX.size / 2, // 1197.5
+        y: LOGO_BOX.y + LOGO_BOX.size / 2  // 392.5
+      };
+
+      const FONT_MAP = {
+        sans: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+        serif: "'Lora', Georgia, 'Times New Roman', serif"
+      };
+
+      const STORAGE_PREFIX = 'portal_notepad_v1::note::';
+      const PREFS_KEY = 'portal_notepad_v1::prefs';
+      const LAST_ROLL_KEY = 'portal_notepad_v1::last_roll';
+
+      /* ----------------------------------------------------------
+         2. DOM REFERENCES
+      ---------------------------------------------------------- */
+      const bgStage = document.getElementById('bgStage');
+      const logoMask = document.getElementById('logoMask');
+      const logoAura = document.getElementById('logoAura');
+      const logoOverlay = document.getElementById('logoOverlay');
+      const portalFlash = document.getElementById('portalFlash');
+
+      const portalLayer = document.getElementById('portalLayer');
+      const portalCard = document.getElementById('portalCard');
+      const portalForm = document.getElementById('portalForm');
+      const rollInput = document.getElementById('rollInput');
+      const passwordInput = document.getElementById('passwordInput');
+      const togglePwBtn = document.getElementById('togglePwBtn');
+      const eyeIcon = document.getElementById('eyeIcon');
+      const portalError = document.getElementById('portalError');
+      const submitBtn = document.getElementById('submitBtn');
+
+      const notepadLayer = document.getElementById('notepadLayer');
+      const activeRollBadge = document.getElementById('activeRollBadge');
+      const saveBadge = document.getElementById('saveBadge');
+      const saveText = document.getElementById('saveText');
+      const copyBtn = document.getElementById('copyBtn');
+      const copyLabel = document.getElementById('copyLabel');
+      const downloadBtn = document.getElementById('downloadBtn');
+      const clearBtn = document.getElementById('clearBtn');
+      const clearLabel = document.getElementById('clearLabel');
+      const logoutBtn = document.getElementById('logoutBtn');
+
+      const fontSeg = document.getElementById('fontSeg');
+      const fontDecBtn = document.getElementById('fontDecBtn');
+      const fontIncBtn = document.getElementById('fontIncBtn');
+      const fontSizeVal = document.getElementById('fontSizeVal');
+      const ruledToggle = document.getElementById('ruledToggle');
+      const lineNumToggle = document.getElementById('lineNumToggle');
+      const wrapToggle = document.getElementById('wrapToggle');
+      const spacingSeg = document.getElementById('spacingSeg');
+      const themeToggle = document.getElementById('themeToggle');
+      const themeLabel = document.getElementById('themeLabel');
+      const themeIcon = document.getElementById('themeIcon');
+
+      const noteTitle = document.getElementById('noteTitle');
+      const noteEditor = document.getElementById('noteEditor');
+      const lineNumbers = document.getElementById('lineNumbers');
+      const wrapMirror = document.getElementById('wrapMirror');
+
+      const wordCountEl = document.getElementById('wordCount');
+      const charCountEl = document.getElementById('charCount');
+      const charMetric = document.getElementById('charMetric');
+      const lineCountEl = document.getElementById('lineCount');
+      const cursorPosEl = document.getElementById('cursorPos');
+
+      /* ----------------------------------------------------------
+         3. STATE
+      ---------------------------------------------------------- */
+      let state = {
+        mode: 'portal', // 'portal' | 'transitioning' | 'notepad'
+        rollDisplay: '',
+        rollKey: '',
+        restRect: { left: 0, top: 0, size: 0, cx: 0, cy: 0 },
+        saveTimer: null,
+        clearConfirmTimer: null,
+        clearArmed: false,
+        activeAnims: [],
+        prefs: {
+          font: 'sans',
+          fontSize: 16,
+          lineHeight: 1.7,
+          ruled: true,
+          lineNumbers: true,
+          wrap: true,
+          theme: 'dark'
+        }
+      };
+
+      /* ----------------------------------------------------------
+         4. SAFE STORAGE HELPERS
+      ---------------------------------------------------------- */
+      function safeGet(key) {
+        try { return localStorage.getItem(key); } catch { return null; }
+      }
+      function safeSet(key, value) {
+        try { localStorage.setItem(key, value); return true; } catch { return false; }
+      }
+      function normalizeRoll(roll) {
+        return roll.trim().toLowerCase().replace(/\s+/g, '');
+      }
+
+      /* ----------------------------------------------------------
+         5. EXACT COVER-PROJECTION ALIGNMENT FOR LOGO OVERLAY
+      ---------------------------------------------------------- */
+      function computeLogoRect() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const imgAspect = IMG_W / IMG_H;
+        const vpAspect = vw / vh;
+
+        let drawW, drawH, drawX, drawY;
+        if (vpAspect > imgAspect) {
+          // Image matches viewport width and overflows top/bottom
+          drawW = vw;
+          drawH = vw / imgAspect;
+          drawX = 0;
+          drawY = (vh - drawH) / 2;
+        } else {
+          // Image matches viewport height and overflows left/right
+          drawH = vh;
+          drawW = vh * imgAspect;
+          drawX = (vw - drawW) / 2;
+          drawY = 0;
+        }
+
+        const scale = drawW / IMG_W;
+        const size = LOGO_BOX.size * scale;
+        const left = drawX + LOGO_BOX.x * scale;
+        const top = drawY + LOGO_BOX.y * scale;
+        const cx = drawX + LOGO_CENTER.x * scale;
+        const cy = drawY + LOGO_CENTER.y * scale;
+
+        return { left, top, size, cx, cy };
+      }
+
+      function syncLogoPosition() {
+        const rect = computeLogoRect();
+        state.restRect = rect;
+
+        // Position exact SVG logo overlay
+        logoOverlay.style.left = `${rect.left}px`;
+        logoOverlay.style.top = `${rect.top}px`;
+        logoOverlay.style.width = `${rect.size}px`;
+        logoOverlay.style.height = `${rect.size}px`;
+
+        // Position soft dark veil slightly larger than logo to eliminate any ghosting
+        const maskSize = rect.size * 1.48;
+        logoMask.style.left = `${rect.cx - maskSize / 2}px`;
+        logoMask.style.top = `${rect.cy - maskSize / 2}px`;
+        logoMask.style.width = `${maskSize}px`;
+        logoMask.style.height = `${maskSize}px`;
+
+        // Position aura matching logo centroid
+        const auraSize = rect.size * 1.45;
+        logoAura.style.left = `${rect.cx - auraSize / 2}px`;
+        logoAura.style.top = `${rect.cy - auraSize / 2}px`;
+        logoAura.style.width = `${auraSize}px`;
+        logoAura.style.height = `${auraSize}px`;
+      }
+
+      /* ----------------------------------------------------------
+         6. PORTAL INTERACTIONS
+      ---------------------------------------------------------- */
+      function showError(msg) {
+        portalError.textContent = msg;
+        portalError.classList.add('is-visible');
+        portalCard.classList.remove('is-shaking');
+        void portalCard.offsetWidth;
+        portalCard.classList.add('is-shaking');
+      }
+
+      function clearError() {
+        portalError.textContent = '';
+        portalError.classList.remove('is-visible');
+      }
+
+      rollInput.addEventListener('input', clearError);
+      passwordInput.addEventListener('input', clearError);
+
+      togglePwBtn.addEventListener('click', () => {
+        const show = passwordInput.type === 'password';
+        passwordInput.type = show ? 'text' : 'password';
+        togglePwBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        eyeIcon.innerHTML = show
+          ? '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'
+          : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+      });
+
+      /* ----------------------------------------------------------
+         7. THREE-PHASE GLIDE -> ROTATE & ZOOM -> NOTEPAD REVEAL
+      ---------------------------------------------------------- */
+      function cancelActiveAnims() {
+        state.activeAnims.forEach(a => {
+          try { a.cancel(); } catch {}
+        });
+        state.activeAnims = [];
+      }
+
+      function wait(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+      }
+
+      async function playEnterTransition() {
+        state.mode = 'transitioning';
+        submitBtn.disabled = true;
+        cancelActiveAnims();
+
+        const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const rect = computeLogoRect();
+        state.restRect = rect;
+        syncLogoPosition();
+
+        const dx = window.innerWidth / 2 - rect.cx;
+        const dy = window.innerHeight / 2 - rect.cy;
+        const peakScale = Math.max(window.innerWidth, window.innerHeight) / Math.max(rect.size, 80) * 6.5;
+
+        if (prefersReduced) {
+          portalLayer.classList.add('is-leaving');
+          logoMask.classList.add('is-active');
+          bgStage.classList.add('is-transitioning');
+          await wait(240);
+          portalLayer.classList.add('is-hidden');
+          bgStage.classList.add('is-hidden');
+          logoOverlay.style.opacity = '0';
+          notepadLayer.classList.add('is-visible');
+          state.mode = 'notepad';
+          submitBtn.disabled = false;
+          noteEditor.focus({ preventScroll: true });
+          return;
+        }
+
+        // ---- PHASE 1: Portal exit + mask static logo + glide SVG to viewport center ----
+        portalLayer.classList.add('is-leaving');
+        logoMask.classList.add('is-active');
+        bgStage.classList.add('is-transitioning');
+        logoOverlay.classList.add('is-glowing');
+
+        const glideLogo = logoOverlay.animate(
+          [
+            { transform: 'translate3d(0px, 0px, 0) rotate(0deg) scale(1)', opacity: 1 },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) rotate(0deg) scale(1.18)`, opacity: 1 }
+          ],
+          {
+            duration: 680,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'forwards'
+          }
+        );
+
+        const glideAura = logoAura.animate(
+          [
+            { transform: 'translate3d(0px, 0px, 0) rotate(0deg) scale(0.75)', opacity: 0 },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) rotate(45deg) scale(1.55)`, opacity: 0.72 }
+          ],
+          {
+            duration: 680,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'forwards'
+          }
+        );
+
+        state.activeAnims.push(glideLogo, glideAura);
+        await glideLogo.finished.catch(() => {});
+
+        // Hide portal completely once faded
+        portalLayer.classList.add('is-hidden');
+
+        // ---- PHASE 2: Simultaneous continuous rotation & dramatic zoom-in ----
+        const zoomSpin = logoOverlay.animate(
+          [
+            { transform: `translate3d(${dx}px, ${dy}px, 0) rotate(0deg) scale(1.18)`, opacity: 1, offset: 0 },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) rotate(220deg) scale(2.1)`, opacity: 1, offset: 0.32 },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) rotate(510deg) scale(${(peakScale * 0.48).toFixed(2)})`, opacity: 0.92, offset: 0.74 },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) rotate(720deg) scale(${peakScale.toFixed(2)})`, opacity: 0, offset: 1 }
+          ],
+          {
+            duration: 1180,
+            easing: 'cubic-bezier(0.55, 0.05, 0.85, 0.38)',
+            fill: 'forwards'
+          }
+        );
+
+        const auraBurst = logoAura.animate(
+          [
+            { transform: `translate3d(${dx}px, ${dy}px, 0) rotate(45deg) scale(1.55)`, opacity: 0.72, offset: 0 },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) rotate(360deg) scale(3.4)`, opacity: 0.9, offset: 0.55 },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) rotate(540deg) scale(5.8)`, opacity: 0, offset: 1 }
+          ],
+          {
+            duration: 1120,
+            easing: 'cubic-bezier(0.45, 0, 0.75, 1)',
+            fill: 'forwards'
+          }
+        );
+
+        const flashAnim = portalFlash.animate(
+          [
+            { opacity: 0, offset: 0 },
+            { opacity: 0, offset: 0.48 },
+            { opacity: 1, offset: 0.78 },
+            { opacity: 0, offset: 1 }
+          ],
+          {
+            duration: 1380,
+            easing: 'ease-in-out',
+            fill: 'forwards'
+          }
+        );
+
+        state.activeAnims.push(zoomSpin, auraBurst, flashAnim);
+
+        // ---- PHASE 3: Zoom-through reveal into the Notepad homepage ----
+        setTimeout(() => {
+          bgStage.classList.add('is-hidden');
+          notepadLayer.classList.add('is-visible');
+          updateLineNumbers();
+          updateMetrics();
+        }, 780);
+
+        await zoomSpin.finished.catch(() => {});
+        await wait(240);
+
+        logoOverlay.classList.remove('is-glowing');
+        logoOverlay.style.opacity = '0';
+        logoAura.style.opacity = '0';
+        state.mode = 'notepad';
+        submitBtn.disabled = false;
+        noteEditor.focus({ preventScroll: true });
+      }
+
+      async function returnToPortal() {
+        flushSave();
+        cancelActiveAnims();
+        state.mode = 'transitioning';
+
+        notepadLayer.classList.remove('is-visible');
+        bgStage.classList.remove('is-hidden');
+        bgStage.classList.remove('is-transitioning');
+
+        // Reset logo back to its exact aligned right-side slot
+        syncLogoPosition();
+        logoOverlay.style.opacity = '1';
+        logoOverlay.style.transform = 'translate3d(0px, 0px, 0) rotate(0deg) scale(1)';
+        logoOverlay.classList.remove('is-glowing');
+        logoAura.style.opacity = '0';
+        logoMask.classList.remove('is-active');
+        portalFlash.style.opacity = '0';
+
+        // Reset portal form password for clean re-entry while keeping roll number handy
+        passwordInput.value = '';
+        clearError();
+        portalLayer.classList.remove('is-hidden');
+
+        await wait(40);
+        portalLayer.classList.remove('is-leaving');
+        await wait(420);
+        state.mode = 'portal';
+        passwordInput.focus();
+      }
+
+      portalForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (state.mode !== 'portal') return;
+
+        const roll = rollInput.value.trim();
+        const password = passwordInput.value;
+
+        if (!roll && !password) {
+          showError('Please enter your roll number and password.');
+          rollInput.focus();
+          return;
+        }
+        if (!roll) {
+          showError('Please enter your roll number.');
+          rollInput.focus();
+          return;
+        }
+        if (!password) {
+          showError('Please enter your password.');
+          passwordInput.focus();
+          return;
+        }
+
+        clearError();
+        state.rollDisplay = roll;
+        state.rollKey = normalizeRoll(roll);
+        safeSet(LAST_ROLL_KEY, roll);
+
+        loadNoteForRoll(state.rollKey, state.rollDisplay);
+        playEnterTransition();
+      });
+
+      /* ----------------------------------------------------------
+         8. NOTEPAD PER-ROLL AUTO-SAVE & PREFERENCES
+      ---------------------------------------------------------- */
+      function formatTime(ts) {
+        if (!ts) return '';
+        try {
+          const d = new Date(ts);
+          return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        } catch {
+          return '';
+        }
+      }
+
+      function setSaveStatus(status, timeStr) {
+        if (status === 'saving') {
+          saveBadge.classList.add('is-saving');
+          saveText.textContent = 'Saving...';
+        } else if (status === 'saved') {
+          saveBadge.classList.remove('is-saving');
+          saveText.textContent = timeStr ? `Saved ${timeStr}` : 'Auto-saved';
+        } else {
+          saveBadge.classList.remove('is-saving');
+          saveText.textContent = 'Ready';
+        }
+      }
+
+      function loadNoteForRoll(rollKey, rollDisplay) {
+        activeRollBadge.textContent = rollDisplay;
+        const raw = safeGet(STORAGE_PREFIX + rollKey);
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            noteTitle.value = typeof parsed.title === 'string' ? parsed.title : '';
+            noteEditor.value = typeof parsed.content === 'string' ? parsed.content : '';
+            setSaveStatus('saved', formatTime(parsed.updatedAt));
+          } catch {
+            noteTitle.value = '';
+            noteEditor.value = raw;
+            setSaveStatus('saved', '');
+          }
+        } else {
+          noteTitle.value = '';
+          noteEditor.value = '';
+          setSaveStatus('ready', '');
+        }
+        noteEditor.scrollTop = 0;
+        lineNumbers.scrollTop = 0;
+        updateMetrics();
+        updateLineNumbers();
+      }
+
+      function flushSave() {
+        if (!state.rollKey) return;
+        if (state.saveTimer) {
+          clearTimeout(state.saveTimer);
+          state.saveTimer = null;
+        }
+        const now = Date.now();
+        const payload = {
+          roll: state.rollDisplay,
+          title: noteTitle.value,
+          content: noteEditor.value,
+          updatedAt: now
+        };
+        const ok = safeSet(STORAGE_PREFIX + state.rollKey, JSON.stringify(payload));
+        if (ok) {
+          setSaveStatus('saved', formatTime(now));
+        } else {
+          saveText.textContent = 'Storage unavailable';
+        }
+      }
+
+      function scheduleSave() {
+        if (!state.rollKey) return;
+        setSaveStatus('saving');
+        if (state.saveTimer) clearTimeout(state.saveTimer);
+        state.saveTimer = setTimeout(flushSave, 380);
+      }
+
+      function loadPrefs() {
+        const raw = safeGet(PREFS_KEY);
+        if (raw) {
+          try {
+            const p = JSON.parse(raw);
+            state.prefs = { ...state.prefs, ...p };
+          } catch {}
+        }
+        applyPrefs();
+      }
+
+      function savePrefs() {
+        safeSet(PREFS_KEY, JSON.stringify(state.prefs));
+      }
+
+      function applyPrefs() {
+        const p = state.prefs;
+        const root = document.documentElement.style;
+        const lhPx = Math.round(p.fontSize * p.lineHeight);
+        root.setProperty('--editor-font', FONT_MAP[p.font] || FONT_MAP.sans);
+        root.setProperty('--editor-font-size', `${p.fontSize}px`);
+        root.setProperty('--editor-line-height', String(p.lineHeight));
+        root.setProperty('--editor-lh-px', `${lhPx}px`);
+
+        fontSizeVal.textContent = `${p.fontSize}px`;
+
+        fontSeg.querySelectorAll('button').forEach(btn => {
+          btn.classList.toggle('is-active', btn.dataset.font === p.font);
+        });
+
+        spacingSeg.querySelectorAll('button').forEach(btn => {
+          btn.classList.toggle('is-active', parseFloat(btn.dataset.lh) === p.lineHeight);
+        });
+
+        noteEditor.classList.toggle('has-ruled-lines', p.ruled);
+        ruledToggle.classList.toggle('is-active', p.ruled);
+        ruledToggle.setAttribute('aria-pressed', String(p.ruled));
+
+        lineNumbers.classList.toggle('is-visible', p.lineNumbers);
+        lineNumToggle.classList.toggle('is-active', p.lineNumbers);
+        lineNumToggle.setAttribute('aria-pressed', String(p.lineNumbers));
+
+        noteEditor.setAttribute('wrap', p.wrap ? 'soft' : 'off');
+        noteEditor.style.whiteSpace = p.wrap ? 'pre-wrap' : 'pre';
+        noteEditor.style.overflowX = p.wrap ? 'hidden' : 'auto';
+        wrapToggle.classList.toggle('is-active', p.wrap);
+        wrapToggle.setAttribute('aria-pressed', String(p.wrap));
+
+        const isPaper = p.theme === 'paper';
+        document.body.classList.toggle('np-theme-paper', isPaper);
+        themeLabel.textContent = isPaper ? 'Dark' : 'Paper';
+        themeIcon.innerHTML = isPaper
+          ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+          : '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+
+        updateLineNumbers();
+      }
+
+      /* ----------------------------------------------------------
+         9. LIVE COUNTERS & SYNCHRONIZED LINE NUMBERS
+      ---------------------------------------------------------- */
+      function updateMetrics() {
+        const text = noteEditor.value;
+        const trimmed = text.trim();
+        const words = trimmed ? trimmed.split(/\s+/).length : 0;
+        const chars = text.length;
+        const charsNoSpaces = text.replace(/\s/g, '').length;
+        const lines = text.length ? text.split('\n').length : 1;
+
+        wordCountEl.textContent = words.toLocaleString();
+        charCountEl.textContent = chars.toLocaleString();
+        charMetric.title = `${charsNoSpaces.toLocaleString()} characters without spaces`;
+        lineCountEl.textContent = lines.toLocaleString();
+
+        updateCursorPos();
+      }
+
+      function updateCursorPos() {
+        const pos = noteEditor.selectionStart || 0;
+        const before = noteEditor.value.slice(0, pos);
+        const rows = before.split('\n');
+        const ln = rows.length;
+        const col = rows[rows.length - 1].length + 1;
+        cursorPosEl.textContent = `Ln ${ln}, Col ${col}`;
+      }
+
+      function updateLineNumbers() {
+        if (!state.prefs.lineNumbers) return;
+        const text = noteEditor.value;
+        const logicalLines = text.split('\n');
+        const lhPx = Math.round(state.prefs.fontSize * state.prefs.lineHeight);
+
+        const frag = document.createDocumentFragment();
+
+        if (!state.prefs.wrap) {
+          for (let i = 0; i < logicalLines.length; i++) {
+            const span = document.createElement('span');
+            span.className = 'ln-row';
+            span.textContent = String(i + 1);
+            frag.appendChild(span);
+          }
+        } else {
+          const style = getComputedStyle(noteEditor);
+          const padL = parseFloat(style.paddingLeft) || 0;
+          const padR = parseFloat(style.paddingRight) || 0;
+          const availW = Math.max(40, noteEditor.clientWidth - padL - padR);
+          wrapMirror.style.width = `${availW}px`;
+          wrapMirror.style.fontFamily = style.fontFamily;
+          wrapMirror.style.fontSize = style.fontSize;
+          wrapMirror.style.lineHeight = `${lhPx}px`;
+
+          for (let i = 0; i < logicalLines.length; i++) {
+            const line = logicalLines[i];
+            let visualRows = 1;
+            if (line.length > 0 && availW > 40) {
+              wrapMirror.textContent = line;
+              const h = wrapMirror.getBoundingClientRect().height;
+              visualRows = Math.max(1, Math.round(h / lhPx));
+            }
+            const span = document.createElement('span');
+            span.className = 'ln-row';
+            span.style.height = `${visualRows * lhPx}px`;
+            span.textContent = String(i + 1);
+            frag.appendChild(span);
+          }
+        }
+
+        lineNumbers.innerHTML = '';
+        lineNumbers.appendChild(frag);
+        lineNumbers.scrollTop = noteEditor.scrollTop;
+      }
+
+      /* ----------------------------------------------------------
+         10. EVENT LISTENERS
+      ---------------------------------------------------------- */
+      noteEditor.addEventListener('input', () => {
+        updateMetrics();
+        updateLineNumbers();
+        scheduleSave();
+      });
+
+      noteTitle.addEventListener('input', scheduleSave);
+
+      noteEditor.addEventListener('scroll', () => {
+        lineNumbers.scrollTop = noteEditor.scrollTop;
+      });
+
+      ['click', 'keyup', 'select'].forEach(ev => {
+        noteEditor.addEventListener(ev, updateCursorPos);
+      });
+
+      // Support Tab key indentation cleanly inside textarea
+      noteEditor.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const start = noteEditor.selectionStart;
+          const end = noteEditor.selectionEnd;
+          const insert = '  ';
+          noteEditor.value =
+            noteEditor.value.substring(0, start) +
+            insert +
+            noteEditor.value.substring(end);
+          noteEditor.selectionStart = noteEditor.selectionEnd = start + insert.length;
+          updateMetrics();
+          updateLineNumbers();
+          scheduleSave();
+        }
+      });
+
+      // Ctrl+S / Cmd+S immediate save
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          if (state.mode === 'notepad') {
+            e.preventDefault();
+            flushSave();
+          }
+        }
+      });
+
+      // Font family toggle
+      fontSeg.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-font]');
+        if (!btn) return;
+        state.prefs.font = btn.dataset.font;
+        savePrefs();
+        applyPrefs();
+      });
+
+      // Font size +/-
+      fontDecBtn.addEventListener('click', () => {
+        state.prefs.fontSize = Math.max(12, state.prefs.fontSize - 1);
+        savePrefs();
+        applyPrefs();
+      });
+
+      fontIncBtn.addEventListener('click', () => {
+        state.prefs.fontSize = Math.min(28, state.prefs.fontSize + 1);
+        savePrefs();
+        applyPrefs();
+      });
+
+      // Line height toggle
+      spacingSeg.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-lh]');
+        if (!btn) return;
+        state.prefs.lineHeight = parseFloat(btn.dataset.lh);
+        savePrefs();
+        applyPrefs();
+      });
+
+      // Ruled lines toggle
+      ruledToggle.addEventListener('click', () => {
+        state.prefs.ruled = !state.prefs.ruled;
+        savePrefs();
+        applyPrefs();
+      });
+
+      // Line numbers toggle
+      lineNumToggle.addEventListener('click', () => {
+        state.prefs.lineNumbers = !state.prefs.lineNumbers;
+        savePrefs();
+        applyPrefs();
+      });
+
+      // Wrap toggle
+      wrapToggle.addEventListener('click', () => {
+        state.prefs.wrap = !state.prefs.wrap;
+        savePrefs();
+        applyPrefs();
+      });
+
+      // Dark / Paper theme toggle
+      themeToggle.addEventListener('click', () => {
+        state.prefs.theme = state.prefs.theme === 'dark' ? 'paper' : 'dark';
+        savePrefs();
+        applyPrefs();
+      });
+
+      // Copy button
+      copyBtn.addEventListener('click', async () => {
+        const content = noteEditor.value;
+        try {
+          await navigator.clipboard.writeText(content);
+        } catch {
+          noteEditor.select();
+          document.execCommand('copy');
+        }
+        copyLabel.textContent = 'Copied!';
+        setTimeout(() => { copyLabel.textContent = 'Copy'; }, 1400);
+      });
+
+      // Download .txt button
+      downloadBtn.addEventListener('click', () => {
+        const safeRoll = (state.rollKey || 'notes').replace(/[^a-z0-9_-]/gi, '_');
+        const heading = noteTitle.value.trim();
+        const fullText = heading ? `${heading}\n${'='.repeat(Math.min(heading.length, 48))}\n\n${noteEditor.value}` : noteEditor.value;
+        const blob = new Blob([fullText], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${safeRoll}-notes.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+
+      // Clear button with inline two-click confirmation
+      clearBtn.addEventListener('click', () => {
+        if (!state.clearArmed) {
+          state.clearArmed = true;
+          clearBtn.classList.add('is-danger-confirm');
+          clearLabel.textContent = 'Confirm?';
+          if (state.clearConfirmTimer) clearTimeout(state.clearConfirmTimer);
+          state.clearConfirmTimer = setTimeout(() => {
+            state.clearArmed = false;
+            clearBtn.classList.remove('is-danger-confirm');
+            clearLabel.textContent = 'Clear';
+          }, 3000);
+          return;
+        }
+        state.clearArmed = false;
+        clearBtn.classList.remove('is-danger-confirm');
+        clearLabel.textContent = 'Clear';
+        if (state.clearConfirmTimer) clearTimeout(state.clearConfirmTimer);
+        noteTitle.value = '';
+        noteEditor.value = '';
+        updateMetrics();
+        updateLineNumbers();
+        flushSave();
+        noteEditor.focus();
+      });
+
+      // Sign out button
+      logoutBtn.addEventListener('click', returnToPortal);
+
+      // Keep logo locked on resize & line numbers synced when width changes
+      let resizeRaf = null;
+      window.addEventListener('resize', () => {
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+          if (state.mode === 'portal') syncLogoPosition();
+          if (state.mode === 'notepad') updateLineNumbers();
+        });
+      });
+
+      // Save before closing tab
+      window.addEventListener('beforeunload', () => {
+        if (state.mode === 'notepad' && state.rollKey) flushSave();
+      });
+
+      /* ----------------------------------------------------------
+         11. INITIALIZE
+      ---------------------------------------------------------- */
+      syncLogoPosition();
+      loadPrefs();
+      const lastRoll = safeGet(LAST_ROLL_KEY);
+      if (lastRoll) rollInput.value = lastRoll;
+    })();
+  </script>
+</body>
+</html>
